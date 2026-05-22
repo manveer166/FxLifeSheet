@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Now Playing</title>
+    <style>
+      :root {
+        --fg: #000;
+        --bg: #fff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: none;
+        font-smooth: never;
+        text-rendering: geometricPrecision;
+      }
+      .wrap {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 4vmin;
+        text-align: center;
+      }
+      .art {
+        width: min(70vmin, 70vh);
+        height: min(70vmin, 70vh);
+        background: #eee;
+        border: 2px solid var(--fg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        filter: grayscale(1) contrast(1.15);
+        image-rendering: -webkit-optimize-contrast;
+      }
+      .art img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .art.empty {
+        font-size: 4vmin;
+        color: #555;
+      }
+      .info {
+        margin-top: 4vmin;
+        max-width: 90vw;
+      }
+      .title {
+        font-size: 5.5vmin;
+        font-weight: 800;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+        word-wrap: break-word;
+      }
+      .artist {
+        font-size: 4vmin;
+        font-weight: 500;
+        margin-top: 1.4vmin;
+      }
+      .album {
+        font-size: 3vmin;
+        font-weight: 400;
+        margin-top: 1vmin;
+        opacity: 0.85;
+      }
+      .progress {
+        margin-top: 3vmin;
+        width: min(70vmin, 70vh);
+        height: 0.8vmin;
+        border: 2px solid var(--fg);
+        position: relative;
+      }
+      .progress > div {
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        background: var(--fg);
+      }
+      .idle {
+        font-size: 5vmin;
+        font-weight: 700;
+      }
+      .paused-tag {
+        margin-top: 2vmin;
+        font-size: 3vmin;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap" id="root">
+      <div class="art empty">Loading…</div>
+    </div>
+    <script>
+      const REFRESH_MS = 10000;
+      const root = document.getElementById("root");
+
+      function escape(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c]);
+      }
+
+      function renderIdle() {
+        root.innerHTML = `
+          <div class="art empty">No music</div>
+          <div class="info"><div class="idle">Nothing playing</div></div>
+        `;
+      }
+
+      function render(data) {
+        if (!data || data.error || data.isPlaying === false) {
+          renderIdle();
+          return;
+        }
+        const pct =
+          data.durationMs && data.progressMs
+            ? Math.min(100, (data.progressMs / data.durationMs) * 100)
+            : 0;
+        const art = data.artwork
+          ? `<img src="${escape(data.artwork)}" alt="" />`
+          : "";
+        const pausedTag = data.isPlaying
+          ? ""
+          : `<div class="paused-tag">Paused</div>`;
+        root.innerHTML = `
+          <div class="art${data.artwork ? "" : " empty"}">${art || "No artwork"}</div>
+          <div class="info">
+            <div class="title">${escape(data.title)}</div>
+            <div class="artist">${escape(data.artist)}</div>
+            <div class="album">${escape(data.album)}</div>
+            ${pausedTag}
+          </div>
+          <div class="progress"><div style="width:${pct.toFixed(2)}%"></div></div>
+        `;
+      }
+
+      let lastKey = "";
+      async function tick() {
+        try {
+          const r = await fetch("/now-playing.json", { cache: "no-store" });
+          const data = await r.json();
+          const key = JSON.stringify({
+            t: data.title,
+            a: data.artist,
+            p: data.isPlaying,
+            pr: Math.floor((data.progressMs || 0) / 5000),
+          });
+          if (key !== lastKey) {
+            lastKey = key;
+            render(data);
+          }
+        } catch (e) {
+          // keep showing last frame on transient errors
+        }
+      }
+
+      tick();
+      setInterval(tick, REFRESH_MS);
+    </script>
+  </body>
+</html>
